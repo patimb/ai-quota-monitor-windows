@@ -1,0 +1,200 @@
+<Window x:Class="AIQuotaMonitor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:AIQuotaMonitor"
+        x:Name="Root" Title="AI Quota Monitor" SizeToContent="WidthAndHeight"
+        WindowStyle="None" ResizeMode="CanMinimize" AllowsTransparency="True"
+        Background="Transparent" ShowInTaskbar="True" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display" FontFamily="Segoe UI Variable Text, Segoe UI"
+        Icon="Assets/AIQuotaMonitor.ico">
+  <Window.Resources>
+    <!-- Utility buttons: 22 x (cardHeight - 4) / 2, radius 5, fill white 6 %. -->
+    <Style x:Key="Util" TargetType="ButtonBase">
+      <Setter Property="Width" Value="22"/>
+      <Setter Property="Height" Value="33"/>
+      <Setter Property="Background" Value="#0FFFFFFF"/>
+      <Setter Property="Foreground" Value="#94FFFFFF"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ButtonBase">
+            <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="0.75" CornerRadius="5">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Face" Property="BorderBrush" Value="#26FFFFFF"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Face" Property="BorderBrush" Value="#73FFFFFF"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsDetailed, ElementName=Root}" Value="False">
+          <Setter Property="Height" Value="23"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="Glyph" TargetType="Path">
+      <Setter Property="Width" Value="10"/>
+      <Setter Property="Height" Value="10"/>
+      <Setter Property="Stretch" Value="Uniform"/>
+      <Setter Property="StrokeThickness" Value="1.35"/>
+      <Setter Property="StrokeStartLineCap" Value="Round"/>
+      <Setter Property="StrokeEndLineCap" Value="Round"/>
+      <Setter Property="StrokeLineJoin" Value="Round"/>
+      <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ButtonBase}}"/>
+    </Style>
+    <Style x:Key="CardTall" TargetType="FrameworkElement">
+      <Setter Property="Height" Value="70"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsDetailed, ElementName=Root}" Value="False">
+          <Setter Property="Height" Value="50"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
+  <Border x:Name="DashboardSurface" Margin="4" Background="#F708090C" BorderBrush="#21FFFFFF" BorderThickness="0.9"
+          CornerRadius="13" Padding="8,7" MouseLeftButtonDown="DragWindow">
+    <Border.ContextMenu>
+      <ContextMenu>
+        <MenuItem x:Name="PinMenuItem" Header="Always on Top" IsCheckable="True" Click="TogglePin"/>
+        <MenuItem x:Name="LaunchAtLoginMenuItem" Header="Launch at login" IsCheckable="True" Click="ToggleLaunchAtLogin"/>
+        <MenuItem Header="Hide" Click="HideWindow"/>
+        <Separator/>
+        <MenuItem Header="About AI Quota Monitor" Click="ShowAbout"/>
+        <MenuItem Click="ShowHelp" AutomationProperties.Name="Help &amp; User Guide">
+          <MenuItem.Header><TextBlock Text="Help &amp; User Guide"/></MenuItem.Header>
+        </MenuItem>
+        <Separator/>
+        <MenuItem Header="Quit" Click="Quit"/>
+      </ContextMenu>
+    </Border.ContextMenu>
+    <StackPanel Orientation="Horizontal">
+      <!-- Drag grip: 3 x 2 dots of 2.5, white 24 %, spacing 2.5. -->
+      <Canvas Width="7.5" Height="12.5" Margin="4,0,9,0" VerticalAlignment="Center" ToolTip="Drag to move"
+              Background="Transparent">
+        <Ellipse Canvas.Left="0" Canvas.Top="0" Width="2.5" Height="2.5" Fill="#3DFFFFFF"/>
+        <Ellipse Canvas.Left="5" Canvas.Top="0" Width="2.5" Height="2.5" Fill="#3DFFFFFF"/>
+        <Ellipse Canvas.Left="0" Canvas.Top="5" Width="2.5" Height="2.5" Fill="#3DFFFFFF"/>
+        <Ellipse Canvas.Left="5" Canvas.Top="5" Width="2.5" Height="2.5" Fill="#3DFFFFFF"/>
+        <Ellipse Canvas.Left="0" Canvas.Top="10" Width="2.5" Height="2.5" Fill="#3DFFFFFF"/>
+        <Ellipse Canvas.Left="5" Canvas.Top="10" Width="2.5" Height="2.5" Fill="#3DFFFFFF"/>
+      </Canvas>
+      <ItemsControl ItemsSource="{Binding Cards}" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate><local:QuotaCard Margin="0,0,8,0"/></DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <!-- Mode toggle: 22 x card height, radius 7. -->
+      <ToggleButton x:Name="DisplayModeButton" Click="ToggleDisplayMode" Margin="0,0,8,0" Width="22"
+                    AutomationProperties.Name="Detailed display mode" Cursor="Hand" FocusVisualStyle="{x:Null}">
+        <ToggleButton.Style>
+          <Style TargetType="ToggleButton" BasedOn="{StaticResource CardTall}">
+            <Setter Property="Foreground" Value="#8CFFFFFF"/>
+            <Setter Property="Background" Value="#0DFFFFFF"/>
+            <Setter Property="BorderBrush" Value="#17FFFFFF"/>
+            <Setter Property="ToolTip" Value="Compact mode. Click for Detailed."/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="0.75" CornerRadius="7">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Foreground" Value="#73EBFF"/>
+                <Setter Property="Background" Value="#1AFFFFFF"/>
+                <Setter Property="BorderBrush" Value="#5273EBFF"/>
+                <Setter Property="ToolTip" Value="Detailed mode. Click for Compact."/>
+              </Trigger>
+            </Style.Triggers>
+          </Style>
+        </ToggleButton.Style>
+        <Grid>
+          <Path x:Name="ExpandGlyph" Style="{StaticResource Glyph}" Height="11"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                Data="M3,6 H11 V8 H3 Z M7,4.2 V0.8 M5.4,2.3 L7,0.8 L8.6,2.3 M7,9.8 V13.2 M5.4,11.7 L7,13.2 L8.6,11.7"/>
+          <Path x:Name="CompressGlyph" Style="{StaticResource Glyph}" Height="11" Visibility="Collapsed"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                Data="M3,6 H11 V8 H3 Z M7,0.8 V4.2 M5.4,2.7 L7,4.2 L8.6,2.7 M7,13.2 V9.8 M5.4,11.3 L7,9.8 L8.6,11.3"/>
+        </Grid>
+      </ToggleButton>
+      <!-- Utility grid: Refresh, Capture, Clash / Pin, Hide. Spacing 4, trailing padding 2. -->
+      <Grid VerticalAlignment="Center" Margin="0,0,2,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/><ColumnDefinition Width="4"/><ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="4"/><ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/><RowDefinition Height="4"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Button x:Name="RefreshButton" Click="RefreshClicked" AutomationProperties.Name="Refresh quotas"
+                ToolTip="Refresh live quotas now">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource Util}">
+              <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#59C7FF"/></Trigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+          <Path Style="{StaticResource Glyph}" Data="M12.5,6 A5.3,5.3 0 1 0 12,11 M12.5,2.5 V6 H9"/>
+        </Button>
+        <Button x:Name="CaptureButton" Grid.Column="2" Style="{StaticResource Util}" Click="CopyDashboard"
+                AutomationProperties.Name="Copy dashboard image" ToolTip="Copy the dashboard to the clipboard as a PNG">
+          <Grid>
+            <Path x:Name="CameraGlyph" Style="{StaticResource Glyph}" Width="11" StrokeThickness="1.25"
+                  Data="M1,4 H4 L5.5,2 H10.5 L12,4 H15 V13 H1 Z M10.7,8.3 A2.7,2.7 0 1 1 5.3,8.3 A2.7,2.7 0 1 1 10.7,8.3"/>
+            <Path x:Name="CheckGlyph" Style="{StaticResource Glyph}" Visibility="Collapsed" Stroke="#3DE08F"
+                  StrokeThickness="1.6" Data="M1.5,7 L5.5,11 L13,2.5"/>
+          </Grid>
+        </Button>
+        <Button Grid.Column="4" Style="{StaticResource Util}" Click="OpenClashYourQuotas"
+                AutomationProperties.Name="Open Clash Your Quotas" ToolTip="Clash Your Quotas: blow off some steam">
+          <local:BoxingFigure Size="11"/>
+        </Button>
+        <ToggleButton x:Name="PinButton" Grid.Row="2" Click="TogglePinButton" AutomationProperties.Name="Always on Top">
+          <ToggleButton.Style>
+            <Style TargetType="ToggleButton" BasedOn="{StaticResource Util}">
+              <Setter Property="Foreground" Value="#73FFFFFF"/>
+              <Setter Property="Background" Value="#0DFFFFFF"/>
+              <Setter Property="ToolTip" Value="Always on Top is off. Click to pin."/>
+              <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter Property="Foreground" Value="#73EBFF"/>
+                  <Setter Property="Background" Value="#1FFFFFFF"/>
+                  <Setter Property="ToolTip" Value="Always on Top is on. Click to unpin."/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </ToggleButton.Style>
+          <Grid>
+            <Path x:Name="PinOnGlyph" Style="{StaticResource Glyph}" Visibility="Collapsed"
+                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                  Data="M6,1 H12 L11,5 L14,8 V9 H4 V8 L7,5 Z M9,9 V15"/>
+            <Path x:Name="PinOffGlyph" Style="{StaticResource Glyph}"
+                  Data="M6,1 H12 L11,5 L14,8 V9 H4 V8 L7,5 Z M9,9 V15 M2.5,1.5 L15.5,14.5"/>
+          </Grid>
+        </ToggleButton>
+        <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource Util}" Foreground="#8CFFFFFF" Click="HideWindow"
+                AutomationProperties.Name="Hide dashboard" ToolTip="Hide the dashboard (it stays in the notification area)">
+          <Rectangle Width="8.5" Height="1.8" RadiusX=".9" RadiusY=".9"
+                     Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+        </Button>
+      </Grid>
+    </StackPanel>
+  </Border>
+</Window>

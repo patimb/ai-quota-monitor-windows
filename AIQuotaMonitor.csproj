@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <RootNamespace>AIQuotaMonitor</RootNamespace>
+    <Product>AI Quota Monitor</Product>
+    <AssemblyTitle>AI Quota Monitor</AssemblyTitle>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Company>Patrick Imbault</Company>
+    <Copyright>Copyright © 2026 Patrick Imbault. All rights reserved.</Copyright>
+    <ApplicationIcon>Assets\AIQuotaMonitor.ico</ApplicationIcon>
+    <AppHostDotNetSearch>AppRelative;EnvironmentVariable;Global</AppHostDotNetSearch>
+    <AppHostRelativeDotNet>./.dotnet</AppHostRelativeDotNet>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\AIQuotaMonitor.ico" />
+    <Resource Include="Assets\OpenAI-Blossom-White.svg" />
+  </ItemGroup>
+
+  <!-- Local deploy (no script, Smart App Control friendly): dotnet build -c Release -p:DeployLocal=true
+       Builds into obj\deploy-staging; only if the build succeeds: stops the app, backs up the current
+       bin\Release\net10.0-windows binaries to bin\Release\backup-last-deploy, copies the new ones, relaunches. -->
+  <PropertyGroup Condition="'$(DeployLocal)' == 'true'">
+    <OutputPath>obj\deploy-staging\</OutputPath>
+  </PropertyGroup>
+  <Target Name="DeployLocal" AfterTargets="Build" Condition="'$(DeployLocal)' == 'true' And '$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <DeployDir>$(MSBuildProjectDirectory)\bin\Release\net10.0-windows\</DeployDir>
+      <DeployBackup>$(MSBuildProjectDirectory)\bin\Release\backup-last-deploy\</DeployBackup>
+    </PropertyGroup>
+    <ItemGroup>
+      <DeployNew Include="$(TargetDir)AIQuotaMonitor.*" />
+      <DeployOld Include="$(DeployDir)AIQuotaMonitor.*" />
+    </ItemGroup>
+    <Exec Command="taskkill /IM AIQuotaMonitor.exe /F" IgnoreExitCode="true" StandardOutputImportance="low" />
+    <Exec Command="ping -n 3 127.0.0.1 &gt;nul" />
+    <Copy SourceFiles="@(DeployOld)" DestinationFolder="$(DeployBackup)" />
+    <Copy SourceFiles="@(DeployNew)" DestinationFolder="$(DeployDir)" Retries="5" RetryDelayMilliseconds="500"
+          ContinueOnError="true" />
+    <PropertyGroup>
+      <DeployCopied>$(MSBuildLastTaskResult)</DeployCopied>
+    </PropertyGroup>
+    <ItemGroup>
+      <DeployRestore Include="$(DeployBackup)AIQuotaMonitor.*" Condition="'$(DeployCopied)' != 'true'" />
+    </ItemGroup>
+    <!-- Copy failed: put the last working build back before relaunching. -->
+    <Copy SourceFiles="@(DeployRestore)" DestinationFolder="$(DeployDir)" Retries="5" RetryDelayMilliseconds="500"
+          Condition="'$(DeployCopied)' != 'true'" />
+    <!-- explorer.exe starts the app detached, so the build does not wait for it. -->
+    <Exec Command="explorer.exe &quot;$(DeployDir)AIQuotaMonitor.exe&quot;" IgnoreExitCode="true" />
+    <Error Condition="'$(DeployCopied)' != 'true'" Text="Deploy failed: previous build restored and relaunched." />
+    <Message Importance="high" Text="AI Quota Monitor deployed to $(DeployDir) and relaunched." />
+  </Target>
+</Project>
