@@ -152,8 +152,15 @@ internal static class InfoWindows
             "AI Quota Monitor shows the remaining five-hour and weekly quotas of your AI coding agents in one compact " +
             "window. It runs locally and reads quotas through each provider's official command-line tool."),
         ("Providers",
-            "Claude Code, Codex and Antigravity show measured quotas. Grok is a clearly labeled simulation (SIM badge): " +
-            "no Grok account is connected. Each card shows the provider's current model and reasoning level when the CLI reports them."),
+            "Claude Code, Codex and Antigravity show measured quotas. Hermes has no quota: its card shows the real state " +
+            "read from Hermès Control (connectivity, model, running or idle, run counts), every 10 seconds, read-only, " +
+            "with no model call. Its icon is the Hermes Desktop portrait inside a gold ring. Each card shows the provider's " +
+            "current model and reasoning level when the CLI reports them."),
+        ("Missions",
+            "The line under each card shows the agent's assigned mission (left) and its real activity (right: Active or " +
+            "Running in green, otherwise Idle or Offline). A mission is an assignment, not a sign of activity. Right-click a " +
+            "card or its mission line to edit the mission or restore the default. Missions are stored locally in " +
+            "%LOCALAPPDATA%\\AI Quota Monitor\\missions.json."),
         ("Statuses",
             "LIVE: measured quota. SIM: simulated values. OFF: the CLI is not installed, not signed in or not set up. " +
             "ERR: the quota read failed. Hover over a card to see the reason and what to do next. Missing values show --. " +
@@ -165,7 +172,8 @@ internal static class InfoWindows
             "Quotas refresh at startup and every five minutes. The Refresh button reads them immediately. Antigravity " +
             "quotas are read at most once every ten minutes unless you refresh manually."),
         ("Interactions",
-            "Click a card to make it pulse for 1.4 seconds. On Codex, Antigravity and Grok, a click also simulates usage for " +
+            "Click a card to open its details panel (status, model, mission, real action, quotas or Hermes runs); the card " +
+            "pulses for 1.4 seconds. On Codex and Antigravity, Ctrl+click simulates usage for " +
             "20 seconds: 7 points off the five-hour quota and 2 off the weekly one; each click restarts the 20 seconds. " +
             "Hold a card for one second, or focus it and press R, to restore the measured values. Claude Code keeps its " +
             "measured values. Drag the bar to move the window."),
@@ -177,7 +185,9 @@ internal static class InfoWindows
             "The tall button switches between Compact and Detailed modes. The camera copies the dashboard to the clipboard " +
             "as a high-resolution PNG and shows a checkmark. The pin keeps the window on top; the minus button hides it to the " +
             "notification area. The yellow boxing button opens Clash Your Quotas. Right-click the bar or the notification-area " +
-            "icon for About and this guide. The TB pill is kept for parity with macOS; Windows has no Touch Bar."),
+            "icon for About and this guide. The shield shows HomeGuard (read-only, every 15 s): green no alert, orange " +
+            "non-critical alert, pulsing red with a count for critical alerts, gray when HomeGuard is unavailable; hover for " +
+            "the list, click to open it in Edge. The TB pill is kept for parity with macOS; Windows has no Touch Bar."),
         ("Launch at login",
             "Turn on Launch at login from the dashboard or notification-area menu to start the monitor when you sign in to Windows. " +
             "It is off by default."),
@@ -218,6 +228,156 @@ internal static class InfoWindows
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = layout
         });
         ok.Click += (_, _) => window.Close();
+        window.Show();
+        window.Activate();
+    }
+
+    // Left-click on a card: live details (refreshed every second while open). Read-only, no extra provider call.
+    public static void ShowAgentDetails(Window owner, ProviderState agent, Action editMission)
+    {
+        var title = $"{agent.Name} details";
+        if (Open.TryGetValue(title, out var existing))
+        {
+            existing.Activate();
+            return;
+        }
+
+        var rows = new Grid();
+        rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
+        rows.ColumnDefinitions.Add(new ColumnDefinition());
+        var values = new System.Collections.Generic.List<(TextBlock Value, Func<string> Read)>();
+        void Row(string label, Func<string> read, Brush? color = null)
+        {
+            var index = rows.RowDefinitions.Count;
+            rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var name = Line(label, 12, Muted, FontWeights.Medium, 6, TextAlignment.Left);
+            var value = Line(read(), 12, color ?? Text, FontWeights.SemiBold, 6, TextAlignment.Left);
+            Grid.SetRow(name, index);
+            Grid.SetRow(value, index);
+            Grid.SetColumn(value, 1);
+            rows.Children.Add(name);
+            rows.Children.Add(value);
+            values.Add((value, read));
+        }
+
+        string Ago(DateTimeOffset? time) => time is not { } t ? "none since the monitor started"
+            : (DateTimeOffset.UtcNow - t).TotalSeconds < 60 ? $"{(int)(DateTimeOffset.UtcNow - t).TotalSeconds} s ago"
+            : $"{(int)(DateTimeOffset.UtcNow - t).TotalMinutes} min ago ({t.ToLocalTime():HH:mm})";
+
+        Row("Status", () => agent.Status);
+        Row("Model", () => agent.Subtitle);
+        Row("Mission", () => agent.Mission);
+        Row("Real activity", () => agent.ActivityText);
+        var activity = values[^1].Value;
+        void Tint() => activity.Foreground = agent.IsRealActive ? Ui.Brush(Ui.Hex("#5BE6A0")) : Text;
+        Tint();
+        if (agent.HasQuota)
+        {
+            Row("Last local write", () => Ago(agent.LastActivity));
+            Row("5-hour quota", () => $"{agent.SessionText} · reset in {agent.SessionReset}");
+            Row("Weekly quota", () => $"{agent.WeeklyText} · reset in {agent.WeeklyReset}");
+        }
+        else
+        {
+            Row("Control", () => agent.InfoLine.Length > 0 ? agent.InfoLine : "Control offline");
+            Row("Runs", () => agent.RunsDetail);
+            Row("Quota", () => "None: Hermes has no quota to show");
+        }
+        Row("Source", () => agent.Detail);
+
+        var edit = new Button
+        {
+            Content = "Edit mission…", Height = 26, Padding = new Thickness(12, 0, 12, 0), Cursor = Cursors.Hand,
+            Foreground = Text, Background = Ui.Brush(Ui.Hex("#2A2A2E")), BorderBrush = Ui.Brush(Ui.Hex("#696970")),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        var close = new Button
+        {
+            Content = "Close", Width = 76, Height = 26, IsDefault = true, IsCancel = true, Cursor = Cursors.Hand,
+            Foreground = Text, Background = Ui.Brush(Ui.Hex("#343438")), BorderBrush = Ui.Brush(Ui.Hex("#696970"))
+        };
+        var layout = new StackPanel { Margin = new Thickness(18, 14, 18, 16) };
+        layout.Children.Add(Line(title, 13, Text, FontWeights.SemiBold, 0, TextAlignment.Left));
+        layout.Children.Add(rows);
+        layout.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0), Children = { edit, close }
+        });
+
+        var window = Frame(title, 420, owner, new Border
+        {
+            Background = Ui.Brush(Ui.Hex("#18181A")), BorderBrush = Ui.Brush(Ui.Hex("#333338")),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = layout
+        });
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) =>
+        {
+            foreach (var (value, read) in values)
+                value.Text = read();
+            Tint();
+        };
+        timer.Start();
+        window.Closed += (_, _) => timer.Stop();
+        edit.Click += (_, _) => editMission();
+        close.Click += (_, _) => window.Close();
+        window.Show();
+        window.Activate();
+    }
+
+    // Right-click > Edit mission: one line, Enter saves, Esc cancels; stored locally by MissionStore.
+    public static void ShowMissionEditor(Window owner, string agent, string current, string fallback, Action<string> save)
+    {
+        var title = $"{agent} mission";
+        if (Open.TryGetValue(title, out var existing))
+        {
+            existing.Activate();
+            return;
+        }
+
+        var box = new TextBox
+        {
+            Text = current, MaxLength = MissionStore.MaxLength, FontSize = 13, Padding = new Thickness(6, 4, 6, 4),
+            Foreground = Text, Background = Ui.Brush(Ui.Hex("#232327")), BorderBrush = Ui.Brush(Ui.Hex("#4A4A52")),
+            CaretBrush = Text, Margin = new Thickness(0, 10, 0, 0)
+        };
+        AutomationName(box, "Mission");
+        Button Action(string label, bool primary) => new()
+        {
+            Content = label, Width = 76, Height = 26, Margin = new Thickness(8, 0, 0, 0), Cursor = Cursors.Hand,
+            Foreground = Text, BorderBrush = Ui.Brush(Ui.Hex("#696970")),
+            Background = Ui.Brush(Ui.Hex(primary ? "#3A3A40" : "#2A2A2E")), IsDefault = primary, IsCancel = !primary
+        };
+        var ok = Action("Save", true);
+        var cancel = Action("Cancel", false);
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 14, 0, 0), Children = { cancel, ok }
+        };
+        var layout = new StackPanel { Margin = new Thickness(18, 14, 18, 16) };
+        layout.Children.Add(Line(title, 12, Muted, FontWeights.SemiBold, 0, TextAlignment.Left));
+        layout.Children.Add(Line($"What this agent is assigned to. It is not its real activity. Empty restores \"{fallback}\".",
+            11, Muted, FontWeights.Normal, 4, TextAlignment.Left));
+        layout.Children.Add(box);
+        layout.Children.Add(buttons);
+
+        var window = Frame(title, 340, owner, new Border
+        {
+            Background = Ui.Brush(Ui.Hex("#18181A")), BorderBrush = Ui.Brush(Ui.Hex("#333338")),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = layout
+        });
+        ok.Click += (_, _) =>
+        {
+            save(box.Text);
+            window.Close();
+        };
+        cancel.Click += (_, _) => window.Close();
+        window.Loaded += (_, _) =>
+        {
+            box.Focus();
+            box.SelectAll();
+        };
         window.Show();
         window.Activate();
     }

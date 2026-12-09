@@ -84,14 +84,19 @@ public partial class QuotaCard : UserControl
         CodexMark.Visibility = name == "Codex" ? Visibility.Visible : Visibility.Collapsed;
         AntigravityMark.Visibility = name == "Antigravity" ? Visibility.Visible : Visibility.Collapsed;
         GrokMark.Visibility = name == "Grok" ? Visibility.Visible : Visibility.Collapsed;
+        HermesMark.Visibility = name == "Hermes" ? Visibility.Visible : Visibility.Collapsed;
+        AtlasMark.Visibility = name == "Atlas" ? Visibility.Visible : Visibility.Collapsed;
         (accent, bright) = name switch
         {
             "Claude Code" => (Ui.Hex("#FF7A2E"), Ui.Hex("#FFA857")),
             "Codex" => (Ui.Hex("#F0F0F0"), Ui.Hex("#F0F0F0")),
             "Antigravity" => (Ui.Hex("#0FE0FF"), Ui.Hex("#73F5FF")),
+            "Hermes" => (Ui.Hex("#D4AF37"), Ui.Hex("#F6DE8D")),
+            "Atlas" => (Ui.Hex("#C9CED6"), Ui.Hex("#EEF1F5")), // silver white
             _ => (Ui.Hex("#B794F6"), Ui.Hex("#D1BDFF"))
         };
-        badgeStroke.Color = Ui.WithAlpha(accent, .35);
+        // Hermes keeps its own gold ring instead of the thin accent badge border.
+        badgeStroke.Color = name == "Hermes" ? Colors.Transparent : Ui.WithAlpha(accent, .35);
         Halo.Stroke = Ui.Brush(accent);
         Arc.Stroke = Ui.Brush(Mix(bright, Colors.White, .45));
         CardHaloShadow.Color = accent;
@@ -139,10 +144,10 @@ public partial class QuotaCard : UserControl
         };
         Ui.Animate(percentBrush, percent, 250);
         WeeklyPercent.Foreground = Ui.Brush(state.IsDimmed ? percent :
-            state.IsWeeklyLow ? Tone(state.WeeklyLowLevel, "#FF4D42") : Ui.White(.84));
+            state.IsWeeklyLow ? Tone(state.WeeklyLowLevel, "#FF4D42") : Ui.White(.92));
         // Compact "W xx%": same weekly alert tone (default #9EFFFFFF from the XAML).
         WeeklyCompact.Foreground = Ui.Brush(state.IsDimmed ? Ui.White(.62) :
-            state.IsWeeklyLow ? Tone(state.WeeklyLowLevel, "#FF4D42") : Ui.Hex("#FFFFFF", .62));
+            state.IsWeeklyLow ? Tone(state.WeeklyLowLevel, "#FF4D42") : Ui.Hex("#FFFFFF", .80));
 
         var (badgeText, badgeBack, badgeLine) = mode switch
         {
@@ -157,10 +162,12 @@ public partial class QuotaCard : UserControl
 
         UpdateBar(sessionBar, state.SessionPercent, state.LowLevel);
         UpdateBar(weeklyBar, state.WeeklyPercent, state.WeeklyLowLevel);
-        sessionBar.SetShimmer(working && !state.IsDimmed);
-        weeklyBar.SetShimmer(working && !state.HasLiveQuota && !state.IsDimmed);
+        sessionBar.SetShimmer(working && !state.IsDimmed && state.HasQuota);
+        weeklyBar.SetShimmer(working && !state.HasLiveQuota && !state.IsDimmed && state.HasQuota);
+        ApplyQuotaLayout();
 
         SetGlow(working);
+        SetAtlasFloat(state.Name == "Atlas" && state.IsRealActive);
         // Active card: 0.85 px accent border (above) + a faint static outer halo; alerts keep priority.
         CardHalo.Visibility = working && !state.IsDimmed && !low ? Visibility.Visible : Visibility.Collapsed;
         SetLowDot(level);
@@ -291,9 +298,9 @@ public partial class QuotaCard : UserControl
     // Detailed 70, Compact 50; mode change ease-out 0.25 s.
     private void ApplyMode(bool animate)
     {
-        var height = IsDetailed ? 70d : 50d;
+        var height = IsDetailed ? 80d : 58d;
         WeeklyBlock.Visibility = IsDetailed ? Visibility.Visible : Visibility.Collapsed;
-        WeeklyCompact.Visibility = IsDetailed ? Visibility.Collapsed : Visibility.Visible;
+        ApplyQuotaLayout();
         if (animate && IsLoaded)
             BeginAnimation(HeightProperty, new DoubleAnimation(height, TimeSpan.FromMilliseconds(250)) { EasingFunction = Ui.EaseOut });
         else
@@ -301,6 +308,32 @@ public partial class QuotaCard : UserControl
             BeginAnimation(HeightProperty, null);
             Height = height;
         }
+    }
+
+    // Atlas: light float (1.2 px, 1.6 s) only while real activity is detected; static when unknown.
+    private bool floating;
+    private void SetAtlasFloat(bool on)
+    {
+        if (on == floating)
+            return;
+        floating = on;
+        var bob = on && SystemParameters.ClientAreaAnimation
+            ? new DoubleAnimation(0, -1.2, TimeSpan.FromSeconds(1.6))
+                { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Ui.EaseInOut }
+            : null;
+        if (bob is not null)
+            Timeline.SetDesiredFrameRate(bob, 30);
+        AtlasBob.BeginAnimation(TranslateTransform.YProperty, bob);
+    }
+
+    // Quota agents: bars and "W xx%". Hermes: real runtime text in place of the bars, no percentages.
+    private void ApplyQuotaLayout()
+    {
+        var quota = state?.HasQuota != false;
+        SessionHost.Visibility = quota ? Visibility.Visible : Visibility.Collapsed;
+        InfoText.Visibility = quota ? Visibility.Collapsed : Visibility.Visible;
+        WeeklyHost.Visibility = quota ? Visibility.Visible : Visibility.Collapsed;
+        WeeklyCompact.Visibility = quota && !IsDetailed ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static DoubleAnimation Forever(double from, double to, TimeSpan time) =>
@@ -381,10 +414,21 @@ public partial class QuotaCard : UserControl
     }
 
     // §4.2 + §5.2: bounce 0.22 s and a 1.44 s working pulse; reduced motion skips the pulse.
+    // Click: bounce + pulse + details panel. Ctrl+click: the former 20 s usage simulation.
     private void Tap()
     {
         var motion = SystemParameters.ClientAreaAnimation;
-        state?.Consume(pulse: motion);
+        if (state?.IsUnavailable == true)
+            AppLinks.Open(AtlasProvider.ChatGptUrl); // Atlas: nothing to detail, open it in ChatGPT
+        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            state?.Consume(pulse: motion);
+        else
+        {
+            if (motion)
+                state?.Pulse();
+            if (state is not null && Window.GetWindow(this) is MainWindow window)
+                window.ShowAgentDetails(state);
+        }
         if (motion)
             Keyframes(BadgeScale, [1, .86, 1.05, 1], [0, .35, .75, 1], .22);
     }

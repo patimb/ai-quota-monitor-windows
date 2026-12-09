@@ -19,6 +19,8 @@
   <ItemGroup>
     <Resource Include="Assets\AIQuotaMonitor.ico" />
     <Resource Include="Assets\OpenAI-Blossom-White.svg" />
+    <!-- Official Hermes Desktop icon (apps/desktop/assets/icon-dark.png), cropped on the face, 128 px. -->
+    <Resource Include="Assets\Hermes.png" />
   </ItemGroup>
 
   <!-- Local deploy (no script, Smart App Control friendly): dotnet build -c Release -p:DeployLocal=true

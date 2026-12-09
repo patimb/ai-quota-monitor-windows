@@ -12,7 +12,7 @@ internal enum ProviderStatus { Live, Sim, Off, Err }
 
 internal sealed record QuotaWindow(double Remaining, DateTimeOffset? Reset);
 internal sealed record QuotaSnapshot(ProviderStatus Status, string Detail, QuotaWindow? Session = null,
-    QuotaWindow? Weekly = null, string? ModelLabel = null)
+    QuotaWindow? Weekly = null, string? ModelLabel = null, AgentRuntime? Runtime = null)
 {
     public static QuotaSnapshot Unavailable(string detail) => new(ProviderStatus.Err, detail);
 
@@ -36,14 +36,30 @@ internal interface IQuotaProvider
 
 internal sealed class DashboardState
 {
-    public ObservableCollection<ProviderState> Cards { get; } =
-    [
-        new("Claude Code", "Claude subscription", new ClaudeProvider(), QuotaSnapshot.Unavailable("Waiting for Claude Code")),
-        new("Codex", "Codex quota", new CodexProvider(), QuotaSnapshot.Unavailable("Waiting for Codex")),
-        new("Antigravity", "Gemini Models", new AntigravityProvider(),
-            QuotaSnapshot.Unavailable("Waiting for Antigravity")),
-        new("Grok", "Grok 4.2", new GrokProvider(), QuotaSnapshot.Unavailable("Waiting for Grok"))
-    ];
+    // Grok is replaced by Hermes. Its provider and card code are kept; set to true to show it again.
+    private const bool GrokEnabled = false;
+
+    public ObservableCollection<ProviderState> Cards { get; } = CreateCards();
+
+    private static ObservableCollection<ProviderState> CreateCards()
+    {
+        var cards = new ObservableCollection<ProviderState>
+        {
+            new("Claude Code", "Claude subscription", new ClaudeProvider(), QuotaSnapshot.Unavailable("Waiting for Claude Code")),
+            new("Codex", "Codex quota", new CodexProvider(), QuotaSnapshot.Unavailable("Waiting for Codex")),
+            new("Antigravity", "Gemini Models", new AntigravityProvider(),
+                QuotaSnapshot.Unavailable("Waiting for Antigravity")),
+            new("Hermes", "Hermès Control", new HermesProvider(),
+                new(ProviderStatus.Off, "Waiting for Hermès Control")),
+            new("Atlas", "OpenAI Dots", new AtlasProvider(),
+                new(ProviderStatus.Off, "Status unavailable"))
+        };
+#pragma warning disable CS0162 // Kept on purpose: Grok can be re-enabled with GrokEnabled.
+        if (GrokEnabled)
+            cards.Add(new("Grok", "Grok 4.2", new GrokProvider(), QuotaSnapshot.Unavailable("Waiting for Grok")));
+#pragma warning restore CS0162
+        return cards;
+    }
 
     public Task RefreshAsync(CancellationToken token, bool manual = false) =>
         Task.WhenAll(Cards.Select(card => card.RefreshAsync(token, manual)));
@@ -67,30 +83,82 @@ internal sealed class ProviderState(string name, string subtitle, IQuotaProvider
     private QuotaSnapshot Visible => simulation ?? latest;
     public string Name { get; } = name;
     public string Subtitle => latest.ModelLabel ?? subtitle;
-    public string Status => Visible.Status.ToString().ToUpperInvariant();
+    public string Status => IsUnavailable ? "N/A" : Visible.Status.ToString().ToUpperInvariant();
     public string Hint
     {
         get
         {
             var hint = Visible.Detail + Visible.Status switch
             {
+                _ when IsUnavailable => "\nNo quota or activity is shown: none can be read reliably. Click to open Atlas in ChatGPT.",
                 ProviderStatus.Off => "\nOFF · Not installed, not signed in or not set up. Fix it in the CLI, then click Refresh.",
                 ProviderStatus.Err => "\nERR · The quota read failed. Retries every 5 minutes, or click Refresh.",
                 _ => ""
             };
             // Clicking only simulates when there are quotas to simulate from.
             if (provider is not ClaudeProvider && (Visible.Session is not null || Visible.Weekly is not null))
-                hint += "\nClick to simulate · Hold 1 second to restore";
+                hint += "\nCtrl+click to simulate · Hold 1 second to restore";
+            if (!IsUnavailable)
+                hint += "\nClick for details";
+            if (provider is HermesProvider)
+                hint += "\nRead-only status from Hermès Control (no quota, no model call) · refreshed every 10 s";
+            hint += $"\nMission: {Mission} · Right-click to edit";
             return hint;
         }
     }
     public double SessionPercent => IsDimmed ? 0 : Visible.Session?.Remaining ?? 0;
     public double WeeklyPercent => IsDimmed ? 0 : Visible.Weekly?.Remaining ?? 0;
-    public string SessionText => IsDimmed ? "--" : PercentText(Visible.Session);
-    public string WeeklyText => IsDimmed ? "--" : PercentText(Visible.Weekly);
-    public string WeeklyCompact => $"W {WeeklyText}";
-    public string SessionReset => Countdown(Visible.Session, weekly: false);
-    public string WeeklyReset => Countdown(Visible.Weekly, weekly: true);
+    // Agents without a quota (Hermes) show their real runtime instead: never invented percentages.
+    public bool HasQuota => provider is not (HermesProvider or AtlasProvider);
+    // No reliable source at all (Atlas): every field says so instead of guessing.
+    public bool IsUnavailable => provider is AtlasProvider;
+    public string StatusUnavailable => "Status unavailable";
+    private AgentRuntime? Runtime => latest.Runtime;
+    public string SessionText => IsUnavailable ? "--"
+        : !HasQuota ? (Runtime is { Running: true } ? "Running" : IsDimmed ? "--" : "Idle")
+        : IsDimmed ? "--" : PercentText(Visible.Session);
+    public string WeeklyText => IsUnavailable ? "" : !HasQuota ? (IsDimmed ? "--" : $"{Runtime?.Active ?? 0} active")
+        : IsDimmed ? "--" : PercentText(Visible.Weekly);
+    public string WeeklyCompact => HasQuota ? $"W {WeeklyText}" : "";
+    public string WeeklyLabel => HasQuota ? "Weekly" : IsUnavailable ? "Click" : "Runs";
+    public string SessionReset => HasQuota ? Countdown(Visible.Session, weekly: false) : "";
+    public string WeeklyReset => HasQuota ? Countdown(Visible.Weekly, weekly: true)
+        : IsUnavailable ? "opens Atlas in ChatGPT"
+        : Runtime is { } r && !IsDimmed ? $"{r.Done} done · {r.Failed} failed" : "--";
+    public string RunsDetail => Runtime is { } run && !IsDimmed
+        ? $"{run.Done} done · {run.Failed} failed · {run.Unknown} unknown · {run.Active} active" : "--";
+    public string InfoLine => IsUnavailable ? StatusUnavailable : Runtime?.Control ?? "";
+
+    // Mission = assignment (persisted locally); activity = what the agent is really doing right now.
+    public string Mission
+    {
+        get => MissionStore.Get(Name);
+        set
+        {
+            MissionStore.Set(Name, value);
+            PropertyChanged?.Invoke(this, new(nameof(Mission)));
+        }
+    }
+    public bool IsRealActive { get; private set; }
+    // Real action in progress: transcript tail (Claude, Codex) or Hermès Control (Hermes); never the mission.
+    public string? CurrentAction { get; private set; }
+    public string ActivityText => IsRealActive
+        ? "● " + (CurrentAction ?? (HasQuota ? "Active" : "Running"))
+        : IsUnavailable ? "○ Status unavailable" : IsDimmed ? "○ Offline" : "○ Idle · no action in progress";
+    public DateTimeOffset? LastActivity => HasQuota ? ActivityMonitor.LastWriteTime(Name) : null;
+    private DateTimeOffset nextPoll, nextAction;
+
+    private void UpdateAction()
+    {
+        var action = !IsRealActive ? null
+            : !HasQuota ? latest.Runtime?.Current
+            : ActionReader.Describe(Name, ActivityMonitor.LastFile(Name));
+        if (action == CurrentAction)
+            return;
+        CurrentAction = action;
+        PropertyChanged?.Invoke(this, new(nameof(CurrentAction)));
+        PropertyChanged?.Invoke(this, new(nameof(ActivityText)));
+    }
     public ProviderStatus Mode => Visible.Status;
     public bool IsDimmed => Visible.Status is ProviderStatus.Off or ProviderStatus.Err;
     // Displayed (rounded) remaining: 0-10% red (2), 11-20% orange (1), otherwise 0.
@@ -161,6 +229,15 @@ internal sealed class ProviderState(string name, string subtitle, IQuotaProvider
         Notify();
     }
 
+    public string Detail => Visible.Detail;
+
+    // Plain click: the visual pulse only (the 20 s simulation is now Ctrl+click).
+    public void Pulse()
+    {
+        pulseUntil = DateTimeOffset.UtcNow + PulseLength;
+        UpdateWorking();
+    }
+
     public void Consume(bool pulse = true)
     {
         if (pulse)
@@ -200,7 +277,14 @@ internal sealed class ProviderState(string name, string subtitle, IQuotaProvider
 
     private void UpdateWorking()
     {
-        var working = ActivityMonitor.IsActive(Name) || DateTimeOffset.UtcNow < pulseUntil;
+        var real = ActivityMonitor.IsActive(Name) || latest.Runtime is { Running: true };
+        if (real != IsRealActive)
+        {
+            IsRealActive = real;
+            PropertyChanged?.Invoke(this, new(nameof(IsRealActive)));
+            PropertyChanged?.Invoke(this, new(nameof(ActivityText)));
+        }
+        var working = real || DateTimeOffset.UtcNow < pulseUntil;
         if (working == IsWorking)
             return;
         IsWorking = working;
@@ -209,7 +293,19 @@ internal sealed class ProviderState(string name, string subtitle, IQuotaProvider
 
     public void Tick()
     {
+        // Hermes: local read-only GET every 10 s so the running state is real, not a 5-minute snapshot.
+        if (provider is HermesProvider && !forced && DateTimeOffset.UtcNow >= nextPoll)
+        {
+            nextPoll = DateTimeOffset.UtcNow + HermesProvider.PollInterval;
+            _ = RefreshAsync(CancellationToken.None, manual: false);
+        }
         UpdateWorking();
+        // Every 2 s: re-read the current action (cheap local tail read), or clear it when idle.
+        if (DateTimeOffset.UtcNow >= nextAction || (!IsRealActive && CurrentAction is not null))
+        {
+            nextAction = DateTimeOffset.UtcNow.AddSeconds(2);
+            UpdateAction();
+        }
 
         if (simulation is not null && DateTimeOffset.UtcNow >= simulationEnds)
         {

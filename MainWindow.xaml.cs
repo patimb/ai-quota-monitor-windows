@@ -35,6 +35,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer captureFeedback = new() { Interval = TimeSpan.FromMilliseconds(1250) };
+    private readonly DispatcherTimer guard = new() { Interval = HomeGuardStatus.PollInterval };
+    private GuardLevel? guardLevel;
     private readonly Forms.NotifyIcon tray;
     private readonly Wpf.ContextMenu trayMenu = new() { Placement = PlacementMode.MousePoint };
     private readonly Wpf.MenuItem trayPin;
@@ -92,12 +94,15 @@ public partial class MainWindow : Window
         };
 
         refresh.Tick += async (_, _) => await RefreshQuotasAsync();
+        guard.Tick += async (_, _) => await PollHomeGuardAsync();
         clock.Tick += (_, _) => dashboard.Tick();
         Loaded += async (_, _) =>
         {
             RestorePosition(settings);
             clock.Start();
             refresh.Start();
+            guard.Start();
+            _ = PollHomeGuardAsync();
             await RefreshQuotasAsync();
         };
     }
@@ -234,6 +239,76 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { }
     }
 
+    private async Task PollHomeGuardAsync()
+    {
+        var state = await HomeGuardStatus.ReadAsync(lifetime.Token);
+        if (lifetime.IsCancellationRequested)
+            return;
+        ShieldButton.ToolTip = state.Summary;
+        ShieldCount.Text = state.Critical > 9 ? "9+" : state.Critical.ToString();
+        ShieldCount.Visibility = state.Level == GuardLevel.Critical ? Visibility.Visible : Visibility.Collapsed;
+        if (state.Level == guardLevel)
+            return;
+        guardLevel = state.Level;
+        var color = state.Level switch
+        {
+            GuardLevel.Clear => Ui.Hex("#3DE08F"),
+            GuardLevel.Warning => Ui.Hex("#F59E0B"),
+            GuardLevel.Critical => Ui.Hex("#FF453A"),
+            _ => Ui.White(.45)
+        };
+        ShieldGlyph.Stroke = Ui.Brush(color);
+        ShieldGlyph.Fill = Ui.Brush(Ui.WithAlpha(color, state.Level == GuardLevel.Critical ? .85 : .22));
+        // Critical: slow pulse (opacity), 30 fps cap; reduced motion keeps it steady.
+        var pulse = state.Level == GuardLevel.Critical && SystemParameters.ClientAreaAnimation
+            ? new System.Windows.Media.Animation.DoubleAnimation(1, .4, TimeSpan.FromSeconds(.8))
+                { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever }
+            : null;
+        if (pulse is not null)
+            System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(pulse, 30);
+        ShieldGlyph.BeginAnimation(OpacityProperty, pulse);
+    }
+
+    // Opens the HomeGuard dashboard in Edge (default browser if Edge cannot start).
+    private void OpenHomeGuard(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var edge = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo("msedge.exe", HomeGuardStatus.Url) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            AppLinks.Open(HomeGuardStatus.Url);
+        }
+        _ = PollHomeGuardAsync();
+    }
+
+    internal void ShowAgentDetails(ProviderState agent) => ShowInfo(owner => InfoWindows.ShowAgentDetails(owner, agent,
+        () => ShowInfo(o => InfoWindows.ShowMissionEditor(o, agent.Name, agent.Mission, MissionStore.Default(agent.Name),
+            mission => agent.Mission = mission))));
+
+    // Right-click on a card or its mission line: mission items first, then the usual menu.
+    private void PrepareContextMenu(object sender, Wpf.ContextMenuEventArgs e)
+    {
+        for (var i = DashboardMenu.Items.Count - 1; i >= 0; i--)
+            if (DashboardMenu.Items[i] is FrameworkElement { Tag: "mission" })
+                DashboardMenu.Items.RemoveAt(i);
+
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is not ProviderState agent)
+            return;
+        var edit = TrayItem($"Edit {agent.Name} mission…", () => ShowInfo(owner =>
+            InfoWindows.ShowMissionEditor(owner, agent.Name, agent.Mission, MissionStore.Default(agent.Name),
+                mission => agent.Mission = mission)));
+        var restore = TrayItem($"Restore default mission ({MissionStore.Default(agent.Name)})",
+            () => agent.Mission = MissionStore.Default(agent.Name));
+        restore.IsEnabled = agent.Mission != MissionStore.Default(agent.Name);
+        edit.Tag = restore.Tag = "mission";
+        DashboardMenu.Items.Insert(0, edit);
+        DashboardMenu.Items.Insert(1, restore);
+        DashboardMenu.Items.Insert(2, new Wpf.Separator { Tag = "mission" });
+    }
+
     private void HideWindow(object sender, RoutedEventArgs e) => HideDashboard();
     private void ShowAbout(object sender, RoutedEventArgs e) => ShowInfo(InfoWindows.ShowAbout);
     private void ShowHelp(object sender, RoutedEventArgs e) => ShowInfo(InfoWindows.ShowHelp);
@@ -297,26 +372,28 @@ public partial class MainWindow : Window
                 new(ProviderStatus.Live, "S 10 red, W 55", W(10.4, 2), W(55, 90)),
                 new(ProviderStatus.Live, "S 11 orange, W 64", W(10.6, 3), W(64, 100)),
                 new(ProviderStatus.Sim, "S 15 orange, W 8 red: card red", W(15, 1), W(8, 40)),
-                new(ProviderStatus.Live, "S 21 normal, W unavailable", W(20.6, 4))
+                new(ProviderStatus.Live, "Hermes idle", ModelLabel: "Nemotron 3.5 Lightning 30B-A3B",
+                    Runtime: new(true, false, 0, 23, 1, 2, "Hermès Control 0.9.1 · connected"))
             ],
             [
                 new(ProviderStatus.Live, "S 20 orange, W 90", W(20.4, 2), W(90, 90)),
                 new(ProviderStatus.Off, "OFF with 5%: no alert", W(5, 3), W(5, 100)),
                 new(ProviderStatus.Live, "S 0 red, W 20 orange", W(0, 1), W(20, 40)),
-                new(ProviderStatus.Live, "S unavailable, W 18 orange", null, W(18, 50))
+                new(ProviderStatus.Off, "Hermes offline", Runtime: new(false, false, 0, 0, 0, 0, "Control offline"))
             ],
             [
                 new(ProviderStatus.Live, "Active", W(62, 2), W(70, 90)),
                 new(ProviderStatus.Live, "Active", W(45, 3), W(80, 100)),
                 new(ProviderStatus.Live, "Active + orange", W(15, 1), W(40, 40)),
-                new(ProviderStatus.Live, "Active + red", W(8, 4), W(55, 50))
+                new(ProviderStatus.Live, "Hermes running", ModelLabel: "Nemotron 3.5 Lightning 30B-A3B",
+                    Runtime: new(true, true, 1, 23, 1, 2, "Hermès Control 0.9.1 · connected"))
             ]
         ];
         string[] names = ["detailed", "compact", "active"];
         for (var i = 0; i < sets.Length; i++)
         {
             IsDetailed = i != 1;
-            for (var card = 0; card < dashboard.Cards.Count; card++)
+            for (var card = 0; card < Math.Min(dashboard.Cards.Count, sets[i].Length); card++)
                 dashboard.Cards[card].Force(sets[i][card], working: i == 2);
             await Task.Delay(i == 2 ? 1250 : 900);
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -378,6 +455,7 @@ public partial class MainWindow : Window
             SavePosition();
         clock.Stop();
         refresh.Stop();
+        guard.Stop();
         captureFeedback.Stop();
         lifetime.Cancel();
         tray.Visible = false;

@@ -33,6 +33,13 @@ internal static class ActivityMonitor
         Targets = [.. targets];
     }
 
+    private static readonly ConcurrentDictionary<string, string> LastFiles = new();
+
+    // The file the agent wrote last: used to describe its current action, read locally.
+    public static string? LastFile(string provider) => LastFiles.TryGetValue(provider, out var file) ? file : null;
+    public static DateTimeOffset? LastWriteTime(string provider) =>
+        LastWrite.TryGetValue(provider, out var time) ? time : null;
+
     public static bool IsActive(string provider)
     {
         Rescan();
@@ -76,6 +83,8 @@ internal static class ActivityMonitor
                     Path.GetRelativePath(folder, e.FullPath).StartsWith(excluded, StringComparison.OrdinalIgnoreCase))
                     return;
                 LastWrite[provider] = DateTimeOffset.UtcNow;
+                if (Path.HasExtension(e.FullPath))
+                    LastFiles[provider] = e.FullPath;
             }
             watcher.Changed += Record;
             watcher.Created += Record;
