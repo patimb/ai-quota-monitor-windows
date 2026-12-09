@@ -1,0 +1,80 @@
+<UserControl x:Class="AIQuotaMonitor.ControlCenterPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Foreground="#ECEEF3" FontSize="13">
+  <UserControl.Resources>
+    <Style x:Key="ControlCenterTab" TargetType="TabItem">
+      <Setter Property="Foreground" Value="#B8C0CF"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TabItem">
+            <Border x:Name="TabBorder" Background="Transparent" Padding="12,7" Margin="0,0,6,0"
+                    BorderThickness="1" BorderBrush="Transparent" CornerRadius="5">
+              <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="TabBorder" Property="Background" Value="#172D38"/>
+                <Setter Property="Foreground" Value="#9BE4F2"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#9BE4F2"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <DataTemplate x:Key="OverviewRow">
+      <Border BorderBrush="#283141" BorderThickness="0,0,0,1" Padding="0,9">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1.35*"/><ColumnDefinition Width="1.55*"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,14,0"/>
+          <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="#D0DBE9" TextWrapping="Wrap" Margin="0,0,14,0"/>
+          <TextBlock Grid.Column="2" Text="{Binding Evidence}" Foreground="#B4BECE" TextWrapping="Wrap"/>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Border Background="#10141D" BorderBrush="#303846" BorderThickness="1" CornerRadius="12" Padding="16,12">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <DockPanel LastChildFill="True">
+        <Button DockPanel.Dock="Right" Content="Ouvrir le registre Atlas" Padding="9,3" Click="OpenAtlas"
+                Background="#233040" Foreground="#E0ECF8" BorderBrush="#45576B"/>
+        <TextBlock Text="AI Control Center" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </DockPanel>
+      <TextBlock x:Name="SourceText" Grid.Row="1" Foreground="#B4BECE" Margin="0,6,0,9" TextWrapping="Wrap"/>
+      <TabControl x:Name="Views" Grid.Row="2" Background="Transparent" Foreground="#ECEEF3" BorderThickness="0">
+        <TabControl.Template>
+          <ControlTemplate TargetType="TabControl">
+            <Grid KeyboardNavigation.TabNavigation="Local">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <TabPanel IsItemsHost="True"/>
+              <ContentPresenter Grid.Row="1" ContentSource="SelectedContent" Margin="0,5,0,0"/>
+            </Grid>
+          </ControlTemplate>
+        </TabControl.Template>
+        <TabItem Header="Aujourd’hui" Style="{StaticResource ControlCenterTab}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Priorités et blocages">
+            <ItemsControl x:Name="TodayRows" ItemTemplate="{StaticResource OverviewRow}"/>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Projets" Style="{StaticResource ControlCenterTab}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Projets, versions et preuves">
+            <ItemsControl x:Name="ProjectRows" ItemTemplate="{StaticResource OverviewRow}"/>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Agents et missions" Style="{StaticResource ControlCenterTab}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Agents, état et résultats">
+            <ItemsControl x:Name="AgentRows" ItemTemplate="{StaticResource OverviewRow}"/>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </Border>
+</UserControl>

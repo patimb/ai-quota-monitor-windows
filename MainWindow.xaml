@@ -60,6 +60,7 @@
       </Style.Triggers>
     </Style>
   </Window.Resources>
+  <StackPanel>
   <Border x:Name="DashboardSurface" Margin="4" Background="#F708090C" BorderBrush="#21FFFFFF" BorderThickness="0.9"
           CornerRadius="13" Padding="8,7" MouseLeftButtonDown="DragWindow" ContextMenuOpening="PrepareContextMenu">
     <Border.ContextMenu>
@@ -167,6 +168,7 @@
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/><ColumnDefinition Width="4"/><ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="4"/><ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="4"/><ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/><RowDefinition Height="4"/><RowDefinition Height="Auto"/>
@@ -229,6 +231,24 @@
                        VerticalAlignment="Center" Margin="0,0,0,1" Visibility="Collapsed"/>
           </Grid>
         </Button>
+        <Button Grid.Column="6" x:Name="ControlCenterButton" Style="{StaticResource Util}" Click="ToggleControlCenter"
+                AutomationProperties.Name="Ouvrir AI Control Center" ToolTip="Ouvrir AI Control Center">
+          <Path x:Name="ControlChevron" Style="{StaticResource Glyph}" Data="M3,5 L8,10 L13,5"/>
+        </Button>
+        <Button Grid.Row="2" Grid.Column="6" x:Name="PrismMediaButton" Style="{StaticResource Util}" Click="OpenPrismMedia"
+                AutomationProperties.Name="PRISM Media" ToolTip="PRISM Media · État inconnu">
+          <Button.ContextMenu>
+            <ContextMenu>
+              <MenuItem Header="Ouvrir la télécommande" Click="OpenPrismMedia"/>
+              <MenuItem x:Name="StartPrismMediaMenu" Header="Démarrer PRISM Media" Click="StartPrismMedia" IsEnabled="False"/>
+            </ContextMenu>
+          </Button.ContextMenu>
+          <Grid>
+            <Path Style="{StaticResource Glyph}" Data="M1.5,2.5 H14.5 V11 H1.5 Z M5,13.5 H11 M6.5,5 L10,7 L6.5,9 Z"/>
+            <Ellipse x:Name="PrismMediaDot" Width="5" Height="5" Fill="#A9B2C1" Stroke="#10141D"
+                     HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+          </Grid>
+        </Button>
         <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource Util}" Foreground="#8CFFFFFF" Click="HideWindow"
                 AutomationProperties.Name="Hide dashboard" ToolTip="Hide the dashboard (it stays in the notification area)">
           <Rectangle Width="8.5" Height="1.8" RadiusX=".9" RadiusY=".9"
@@ -238,4 +258,7 @@
       </StackPanel>
     </Grid>
   </Border>
+  <local:ControlCenterPanel x:Name="ControlCenter" Margin="4,0,4,4" Visibility="Collapsed"
+                          Width="{Binding ActualWidth, ElementName=DashboardSurface}" Height="330"/>
+  </StackPanel>
 </Window>

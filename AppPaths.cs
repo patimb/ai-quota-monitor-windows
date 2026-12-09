@@ -5,9 +5,11 @@ namespace AIQuotaMonitor;
 
 internal static class AppPaths
 {
+    public static bool Candidate { get; set; }
     // Optional overrides keep tests isolated from the real profile and installed providers.
     public static string Data => Override("AI_QUOTA_MONITOR_DATA") ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AI Quota Monitor");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Candidate ? "AI Quota Monitor Candidate" : "AI Quota Monitor");
 
     public static string Home => Override("AI_QUOTA_MONITOR_HOME") ??
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = dashboard;
+        InitializeControlCenter();
         var settings = Preferences.Load();
         IsDetailed = settings.IsDetailed;
         DisplayModeButton.IsChecked = IsDetailed;
@@ -66,7 +67,7 @@ public partial class MainWindow : Window
         trayPin = TrayItem("Always on Top", () => SetPinned(!Topmost));
         trayPin.IsChecked = Topmost;
         trayMenu.Items.Add(trayPin);
-        var launchAtLogin = WindowsLoginStartup.ReadEnabled();
+        var launchAtLogin = AppPaths.Candidate ? null : WindowsLoginStartup.ReadEnabled();
         LaunchAtLoginMenuItem.IsChecked = launchAtLogin == true;
         LaunchAtLoginMenuItem.IsEnabled = launchAtLogin.HasValue;
         trayLaunchAtLogin = TrayItem("Launch at login", () => SetLaunchAtLogin(!trayLaunchAtLogin!.IsChecked));
@@ -81,6 +82,7 @@ public partial class MainWindow : Window
         using var iconStream = System.Windows.Application.GetResourceStream(
             new Uri("Assets/AIQuotaMonitor.ico", UriKind.Relative)).Stream;
         trayIcon = new Icon(iconStream, 32, 32);
+        if (AppPaths.Candidate) Title += " — Candidate";
         tray = new Forms.NotifyIcon { Icon = trayIcon, Text = Title, Visible = true };
         tray.MouseClick += (_, e) =>
         {
@@ -103,7 +105,7 @@ public partial class MainWindow : Window
             refresh.Start();
             guard.Start();
             _ = PollHomeGuardAsync();
-            await RefreshQuotasAsync();
+            await (initialQuotaRead = RefreshQuotasAsync());
         };
     }
 

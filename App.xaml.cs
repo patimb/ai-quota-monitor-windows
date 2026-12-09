@@ -19,6 +19,9 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        var capture = e.Args is ["--capture-control-center", _] or ["--capture-control-center", _, "--check-media-window"];
+        AppPaths.Candidate = capture || e.Args is ["--candidate"] ||
+            File.Exists(Path.Combine(AppContext.BaseDirectory, "candidate.mode"));
         if (e.Args is ["--preview-alerts", var folder])
         {
             // Separate preview instance: no mutex, no saved preferences touched, exits after writing PNGs.
@@ -34,7 +37,7 @@ public partial class App : System.Windows.Application
         }
         using var identity = WindowsIdentity.GetCurrent();
         using var process = Process.GetCurrentProcess();
-        var name = $"AIQuotaMonitor-{identity.User!.Value}-{process.SessionId}";
+        var name = $"AIQuotaMonitor-{identity.User!.Value}-{process.SessionId}" + (AppPaths.Candidate ? "-Candidate" : "");
         var mutex = new Mutex(false, $@"Local\{name}");
         if (!TryAcquire(mutex))
         {
@@ -47,6 +50,22 @@ public partial class App : System.Windows.Application
         instance = mutex;
         var window = new MainWindow();
         MainWindow = window;
+        if (capture)
+        {
+            window.ContentRendered += async (_, _) =>
+            {
+                try
+                {
+                    await window.CaptureControlCenterAsync(e.Args[1], e.Args.Length == 3);
+                    Shutdown(0);
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex.Message);
+                    Shutdown(1);
+                }
+            };
+        }
         activation = new CancellationTokenSource();
         _ = ListenAsync(name, window, activation.Token);
         window.Show();

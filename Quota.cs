@@ -83,14 +83,14 @@ internal sealed class ProviderState(string name, string subtitle, IQuotaProvider
     private QuotaSnapshot Visible => simulation ?? latest;
     public string Name { get; } = name;
     public string Subtitle => latest.ModelLabel ?? subtitle;
-    public string Status => IsUnavailable ? "N/A" : Visible.Status.ToString().ToUpperInvariant();
+    public string Status => IsUnavailable ? "—" : Visible.Status.ToString().ToUpperInvariant();
     public string Hint
     {
         get
         {
             var hint = Visible.Detail + Visible.Status switch
             {
-                _ when IsUnavailable => "\nNo quota or activity is shown: none can be read reliably. Click to open Atlas in ChatGPT.",
+                _ when IsUnavailable => "\nQuota individuel et activité live inconnus. Cliquer pour ouvrir Atlas.",
                 ProviderStatus.Off => "\nOFF · Not installed, not signed in or not set up. Fix it in the CLI, then click Refresh.",
                 ProviderStatus.Err => "\nERR · The quota read failed. Retries every 5 minutes, or click Refresh.",
                 _ => ""
@@ -112,8 +112,15 @@ internal sealed class ProviderState(string name, string subtitle, IQuotaProvider
     public bool HasQuota => provider is not (HermesProvider or AtlasProvider);
     // No reliable source at all (Atlas): every field says so instead of guessing.
     public bool IsUnavailable => provider is AtlasProvider;
-    public string StatusUnavailable => "Status unavailable";
+    public string StatusUnavailable => "Quota individuel inconnu";
     private AgentRuntime? Runtime => latest.Runtime;
+    internal QuotaSnapshot LatestSnapshot => latest;
+    private DateTimeOffset? atlasEvidence;
+    internal void SetAtlasEvidence(DateTimeOffset? value)
+    {
+        atlasEvidence = value;
+        PropertyChanged?.Invoke(this, new(nameof(ActivityText)));
+    }
     public string SessionText => IsUnavailable ? "--"
         : !HasQuota ? (Runtime is { Running: true } ? "Running" : IsDimmed ? "--" : "Idle")
         : IsDimmed ? "--" : PercentText(Visible.Session);
@@ -144,7 +151,8 @@ internal sealed class ProviderState(string name, string subtitle, IQuotaProvider
     public string? CurrentAction { get; private set; }
     public string ActivityText => IsRealActive
         ? "● " + (CurrentAction ?? (HasQuota ? "Active" : "Running"))
-        : IsUnavailable ? "○ Status unavailable" : IsDimmed ? "○ Offline" : "○ Idle · no action in progress";
+        : IsUnavailable ? atlasEvidence is { } proof ? $"Dernière trace vérifiée · {proof.ToLocalTime():dd/MM HH:mm}" : "○ Activité live inconnue"
+        : IsDimmed ? "○ Offline" : "○ Idle · no action in progress";
     public DateTimeOffset? LastActivity => HasQuota ? ActivityMonitor.LastWriteTime(Name) : null;
     private DateTimeOffset nextPoll, nextAction;
 

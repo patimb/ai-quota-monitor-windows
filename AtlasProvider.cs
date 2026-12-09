@@ -13,5 +13,5 @@ internal sealed class AtlasProvider : IQuotaProvider
 
     public Task<QuotaSnapshot> ReadAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new QuotaSnapshot(ProviderStatus.Off,
-            "Status unavailable: OpenAI Dots has no documented local interface or log on this PC"));
+            "Atlas · quota individuel inconnu"));
 }
