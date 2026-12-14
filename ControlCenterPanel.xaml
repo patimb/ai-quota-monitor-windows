@@ -1,6 +1,7 @@
 <UserControl x:Class="AIQuotaMonitor.ControlCenterPanel"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:AIQuotaMonitor"
  Foreground="#ECEEF3" FontSize="13">
   <UserControl.Resources>
     <Style x:Key="ControlCenterTab" TargetType="TabItem">
@@ -73,6 +74,9 @@
           <ScrollViewer VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Agents, état et résultats">
             <ItemsControl x:Name="AgentRows" ItemTemplate="{StaticResource OverviewRow}"/>
           </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Activité live" Style="{StaticResource ControlCenterTab}">
+          <local:ActivityPanel x:Name="LiveActivity"/>
         </TabItem>
       </TabControl>
     </Grid>

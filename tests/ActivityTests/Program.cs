@@ -1,5 +1,14 @@
 using System.Text.Json.Nodes;
 using AIQuotaMonitor.Activity;
+if (args.Contains("--real"))
+{
+    var rs = new ActivityStore(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+    var sw = System.Diagnostics.Stopwatch.StartNew(); rs.Refresh(); var first = sw.ElapsedMilliseconds; sw.Restart(); rs.Refresh();
+    Console.WriteLine($"first refresh {first} ms, second {sw.ElapsedMilliseconds} ms, events {rs.Events(null, null, 500).Count}");
+    foreach (var x in rs.Sessions(true).Take(25))
+        Console.WriteLine($"{x.Agent,-11} {x.Status,-8} {x.Basis,-8} {x.Model,-24} {x.Project,-18} sub={x.IsSubagent} | {x.Title} | {x.CurrentActivity} | {x.LastResult}");
+    return 0;
+}
 
 // Dependency-free test runner: `dotnet run --project tests/ActivityTests` (exit code 1 on failure).
 var failures = 0; var count = 0;

@@ -38,7 +38,16 @@ public partial class MainWindow
             mediaTimer.Start();
             await loadingCenter;
         };
-        Closed += (_, _) => mediaTimer.Stop();
+        var args = Environment.GetCommandLineArgs();
+        var capturing = args.Contains("--capture-control-center") || args.Contains("--preview-alerts");
+        if (!capturing) AIQuotaMonitor.Activity.ActivityService.Start(mcp: !AppPaths.Isolated);
+        if (args.Contains("--show-activity"))
+            Loaded += (_, _) => Dispatcher.BeginInvoke(() =>
+            {
+                ToggleControlCenter(this, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                ControlCenter.Views.SelectedIndex = ControlCenter.Views.Items.Count - 1;
+            }, DispatcherPriority.ContextIdle);
+        Closed += (_, _) => { mediaTimer.Stop(); AIQuotaMonitor.Activity.ActivityService.Stop(); };
     }
 
     private async Task LoadControlCenterAsync()

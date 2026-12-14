@@ -70,7 +70,7 @@ public abstract class ParserBase : ISessionParser
     protected SessionSnapshot Build(SessionStatus status, StatusBasis basis, string reason, bool sub = false) => new()
     {
         Agent = Agent, Id = SessionId, Model = Model, Project = Project,
-        Title = Title.Length > 0 ? Title : Instruction, LastInstruction = Instruction,
+        Title = Title.Length > 0 ? Title : Redactor.Line(Instruction.TrimStart('#', ' ', '*'), 80), LastInstruction = Instruction,
         CurrentActivity = Current, Status = status, Basis = basis, StatusReason = reason,
         StartedAt = Started, LastActivityAt = Last, LastResult = Result, IsSubagent = sub,
     };

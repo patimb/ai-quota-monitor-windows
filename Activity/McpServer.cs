@@ -21,6 +21,7 @@ public sealed class McpServer : IDisposable
     private readonly string token;
     private HttpListener? listener;
     private readonly CancellationTokenSource stop = new();
+    private static readonly JsonSerializerOptions Relaxed = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     public int Port { get; private set; }
 
     public McpServer(ActivityStore store, string token) { this.store = store; this.token = token; }
@@ -109,7 +110,7 @@ public sealed class McpServer : IDisposable
                 "tools/call" => CallTool(o["params"] as JsonObject),
                 _ => throw new MethodAccessException(method),
             };
-            return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result }.ToJsonString();
+            return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result }.ToJsonString(Relaxed);
         }
         catch (MethodAccessException) { return Error(id, -32601, "method not found"); }
         catch (ArgumentException e) { return Error(id, -32602, e.Message); }

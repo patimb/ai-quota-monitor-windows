@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\Activity\*.cs" LinkBase="Activity" />
+    <Compile Remove="..\..\Activity\ActivityService.cs" />
   </ItemGroup>
 </Project>

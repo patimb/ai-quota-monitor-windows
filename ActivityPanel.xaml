@@ -1,0 +1,49 @@
+<UserControl x:Class="AIQuotaMonitor.ActivityPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Foreground="#ECEEF3" FontSize="12">
+  <UserControl.Resources>
+    <DataTemplate x:Key="SessionRow">
+      <Border BorderBrush="#283141" BorderThickness="0,0,0,1" Padding="0,7,0,7"
+              AutomationProperties.Name="{Binding Summary}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Timing}" Foreground="#B4BECE" Typography.NumeralAlignment="Tabular" Margin="12,0,0,0"
+                       FontFamily="Segoe UI Variable Text, Segoe UI" ToolTip="Temps écoulé depuis le début · dernière activité"/>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontWeight="SemiBold"
+                       Margin="12,0,0,0" ToolTip="{Binding StatusReason}"/>
+            <TextBlock TextTrimming="CharacterEllipsis">
+              <Run Text="{Binding AgentName, Mode=OneWay}" Foreground="{Binding AgentBrush}" FontWeight="Bold"/>
+              <Run Text="{Binding ModelProject, Mode=OneWay}" Foreground="#B4BECE"/>
+            </TextBlock>
+          </DockPanel>
+          <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+          <TextBlock Grid.Row="2" Foreground="#B4BECE" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" ToolTip="{Binding Instruction}">
+            <Run Text="Instruction " Foreground="#8D99AD" FontSize="10.5"/><Run Text="{Binding Instruction, Mode=OneWay}"/>
+          </TextBlock>
+          <TextBlock Grid.Row="3" Foreground="#D0DBE9" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" ToolTip="{Binding ActivityAndResult}">
+            <Run Text="Activité " Foreground="#8D99AD" FontSize="10.5"/><Run Text="{Binding Activity, Mode=OneWay}"/><Run Text="{Binding ResultPart, Mode=OneWay}" Foreground="#9BE4F2"/>
+          </TextBlock>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,4">
+      <Button DockPanel.Dock="Right" Content="Copier le jeton MCP" Padding="8,2" Click="CopyToken" Background="#233040" Foreground="#E0ECF8"
+              BorderBrush="#45576B" x:Name="TokenButton" AutomationProperties.Name="Copier le jeton MCP dans le presse-papiers"/>
+      <TextBlock x:Name="Header" Foreground="#B4BECE" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DockPanel>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="True" IsTabStop="True" AutomationProperties.Name="Sessions des agents">
+      <StackPanel>
+        <ItemsControl x:Name="Rows" ItemTemplate="{StaticResource SessionRow}" Focusable="False"/>
+        <TextBlock x:Name="Empty" Foreground="#B4BECE" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"
+                   Text="Aucune session d'agent récente trouvée dans les journaux locaux (Claude Code, Codex, Antigravity)."/>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>
